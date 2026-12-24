@@ -2,13 +2,26 @@
 // Never cache authenticated API responses or navigation responses that can contain
 // user-specific data. The app shell is cached opportunistically and stale versions
 // are removed during activation.
-const CACHE_NAME = 'invosmart-v2';
-const STATIC_ASSETS = ['/', '/app/dashboard', '/manifest.json'];
+const CACHE_NAME = 'invosmart-v3';
+// Keep the install cache public and deterministic. Authenticated routes such as
+// /app/dashboard may return a redirect/login page and must never be precached.
+const STATIC_ASSETS = ['/', '/manifest.json', '/icon.svg', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(STATIC_ASSETS))
+      .then(async cache => {
+        // One unavailable asset must not make the whole service worker fail to
+        // install (for example during an offline first launch). Best-effort
+        // caching still allows every available shell asset to be used.
+        await Promise.all(STATIC_ASSETS.map(async asset => {
+          try {
+            await cache.add(asset);
+          } catch {
+            // The network request can be retried on the next visit.
+          }
+        }));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -28,9 +41,11 @@ self.addEventListener('fetch', (event) => {
   const isApi = requestUrl.pathname.startsWith('/api/');
   const isNavigation = event.request.mode === 'navigate';
   const isSameOrigin = requestUrl.origin === self.location.origin;
+  const isRead = event.request.method === 'GET';
 
-  // Authenticated and cross-origin requests must always go to the network.
-  if (isApi || !isSameOrigin || isNavigation) {
+  // Authenticated, mutating, navigation, and cross-origin requests must always
+  // go to the network. CacheStorage only supports GET requests.
+  if (!isRead || isApi || !isSameOrigin || isNavigation) {
     event.respondWith(fetch(event.request));
     return;
   }

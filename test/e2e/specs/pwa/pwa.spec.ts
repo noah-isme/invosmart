@@ -5,20 +5,12 @@
 //   metadata.manifest = "/manifest.json". components/PWARegister.tsx calls
 //   navigator.serviceWorker.register("/sw.js") (default scope "/").
 // - public/manifest.json has start_url "/app/dashboard".
-// - public/sw.js precaches "/", "/app/dashboard" and "/manifest.json" on
-//   install. Cache behaviour is not asserted (plan).
+// - public/sw.js precaches only public assets ("/", "/manifest.json" and the
+//   icons) on install. Cache behaviour is unit-tested in lib/__tests__/pwa.test.ts.
 //
 // Service workers are blocked for every other spec (playwright.config.ts
 // use.serviceWorkers = "block"); this spec alone allows them and unregisters
 // the worker and deletes its caches before the context closes.
-//
-// It runs as the default (owner) persona, not signed out: sw.js precaches
-// "/app/dashboard" on install, and signed out that URL redirects
-// (/api/auth/signin -> /auth/login?callbackUrl=http://localhost...). The CSP
-// carries `upgrade-insecure-requests`, so Chromium upgrades the redirected
-// fetch to https://localhost, which fails (ERR_SSL_PROTOCOL_ERROR) on the
-// plain-http e2e server; cache.addAll() rejects and the worker goes redundant.
-// That is an artefact of serving over http, not of production (https).
 import { expect, test } from "../../fixtures";
 
 const covers = (...routes: string[]) => routes.map((description) => ({ type: "covers", description }));
